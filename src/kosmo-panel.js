@@ -127,7 +127,8 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box">
           <canvas id="kp-chart-${i}"></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled>Сбросить зум</button>
+          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled
+        @click=${() => this._resetZoom(i)}>Сбросить зум</button>
         </div>
       </div>
     `;
@@ -144,7 +145,8 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box kp-chart-box--multi">
           <canvas id="kp-mchart-${i}"></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled>Сбросить зум</button>
+          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled
+        @click=${() => this._resetZoom(i)}>Сбросить зум</button>
           ${series.length > 1 ? html`
             <div class="kp-legend">
               ${series.map((s, j) => html`
