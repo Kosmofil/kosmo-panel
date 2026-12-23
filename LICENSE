@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 MIT License
 
 Copyright (c) 2026 Konstantin
@@ -19,3 +20,17 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+=======
+# локально
+mkdir kosmo-panel && cd kosmos-panel
+# ...разложить файлы как выше...
+npm install
+npm run build
+
+# публикация на GitHub
+git init && git add . && git commit -m "Initial skeleton"
+git branch -M main
+git remote add origin git@github.com:Kosmofil/kosmo-panel.git
+git push -u origin main
+git tag v0.1.0 && git push origin v0.1.0   # запустит релиз-воркфлоу
+>>>>>>> 95e5e3b (Kosmo Panel: initial)
