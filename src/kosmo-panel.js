@@ -120,7 +120,10 @@ class KosmoPanel extends LitElement {
         </div>
         <div class="kp-chart-box">
           <canvas id=${safeId}></canvas>
-          <div class="kp-chart-hint">ЛКМ/тач + тянуть — зум · двойной клик/тап — сброс</div>
+          <div class="kp-chart-hint">Зажмите и тяните — зум</div>
+          ${this._charts[i]?.options?.scales?.x?.min !== undefined ? html`
+            <button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>
+          ` : ''}
         </div>
       </div>
     `;
@@ -137,7 +140,10 @@ class KosmoPanel extends LitElement {
         </div>
         <div class="kp-chart-box kp-chart-box--multi">
           <canvas id=${safeId}></canvas>
-          <div class="kp-chart-hint">ЛКМ/тач + тянуть — зум · двойной клик/тап — сброс</div>
+          <div class="kp-chart-hint">Зажмите и тяните — зум</div>
+          ${this._charts[i]?.options?.scales?.x?.min !== undefined ? html`
+            <button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>
+          ` : ''}
           ${series.length > 1 ? html`
             <div class="kp-legend">
               ${series.map((s, j) => html`
@@ -151,6 +157,15 @@ class KosmoPanel extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  _resetZoom(i) {
+    const chart = this._charts[i];
+    if (!chart) return;
+    delete chart.options.scales.x.min;
+    delete chart.options.scales.x.max;
+    chart.update('none');
+    this.requestUpdate();
   }
 
   _renderButton(w) {
@@ -395,30 +410,52 @@ class KosmoPanel extends LitElement {
           ctx.fillRect(x0, top, x1 - x0, bottom - top); ctx.strokeRect(x0, top, x1 - x0, bottom - top); ctx.restore();
         },
         beforeEvent(chart, args) {
-          const e = args.event; const b = chart._brush; const area = chart.chartArea; if (!area) return;
+          const e = args.event;
+          const b = chart._brush;
+          const area = chart.chartArea;
+          if (!area) return;
+
+          // Извлекаем координаты (для touch — вручную)
+          let x = e.x;
+          let y = e.y;
+          if (e.type.startsWith('touch') && e.native) {
+            const touch = e.native.touches?.[0] || e.native.changedTouches?.[0];
+            if (touch) {
+              const rect = chart.canvas.getBoundingClientRect();
+              x = touch.clientX - rect.left;
+              y = touch.clientY - rect.top;
+            }
+          }
+
+          if (x === undefined || y === undefined) return;
+
           // Mouse
-          if (e.type === 'mousedown' && e.native?.button === 0 && e.x >= area.left && e.x <= area.right && e.y >= area.top && e.y <= area.bottom) {
-            b.active = true; b.x0 = e.x; b.x1 = e.x; args.changed = true;
+          if (e.type === 'mousedown' && e.native?.button === 0 && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) {
+            b.active = true; b.x0 = x; b.x1 = x;
+            console.log('[brushZoom] mousedown start', x, y);
+            args.changed = true;
           } else if (e.type === 'mousemove' && b.active) {
-            b.x1 = e.x; args.changed = true;
+            b.x1 = x;
+            args.changed = true;
           } else if (e.type === 'mouseup' && b.active) {
             b.active = false;
+            console.log('[brushZoom] mouseup, applying zoom', b.x0, b.x1);
             this._applyZoom(chart, b);
             args.changed = true;
           }
           // Touch
-          else if (e.type === 'touchstart' && e.native?.touches?.length === 1 && e.x >= area.left && e.x <= area.right && e.y >= area.top && e.y <= area.bottom) {
-            b.active = true; b.x0 = e.x; b.x1 = e.x; args.changed = true;
-          } else if (e.type === 'touchmove' && b.active && e.native?.touches?.length === 1) {
-            b.x1 = e.x; args.changed = true;
+          else if (e.type === 'touchstart' && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) {
+            b.active = true; b.x0 = x; b.x1 = x;
+            console.log('[brushZoom] touchstart', x, y);
+            args.changed = true;
+          } else if (e.type === 'touchmove' && b.active) {
+            b.x1 = x;
+            args.changed = true;
           } else if (e.type === 'touchend' && b.active) {
             b.active = false;
+            console.log('[brushZoom] touchend, applying zoom', b.x0, b.x1);
             this._applyZoom(chart, b);
             args.changed = true;
-          }
-          // Double click/tap — reset
-          else if (e.type === 'dblclick') {
-            delete chart.options.scales.x.min; delete chart.options.scales.x.max; chart.update('none'); args.changed = true;
           }
         } },
     ];
@@ -426,10 +463,17 @@ class KosmoPanel extends LitElement {
 
   _applyZoom(chart, b) {
     const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
-    if (x1 - x0 < 5) return;
+    console.log('[brushZoom] _applyZoom', x0, x1, 'chartArea:', chart.chartArea);
+    if (x1 - x0 < 5) {
+      console.log('[brushZoom] too small, skipping');
+      return;
+    }
     const xs = chart.scales.x;
-    chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
-    chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
+    const minIdx = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
+    const maxIdx = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
+    console.log('[brushZoom] applying', minIdx, maxIdx);
+    chart.options.scales.x.min = minIdx;
+    chart.options.scales.x.max = maxIdx;
     chart.update('none');
   }
 
@@ -502,6 +546,21 @@ class KosmoPanel extends LitElement {
     .kp-chart-box--multi { height:180px; }
     .kp-chart-hint { position:absolute; bottom:4px; right:8px; font-size:10px; color:var(--kp-muted); opacity:0; transition:opacity .2s; pointer-events:none; }
     .kp-chart:hover .kp-chart-hint { opacity:1; }
+    .kp-zoom-reset {
+      position: absolute;
+      top: 4px;
+      right: 8px;
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--kp-accent, #7c4dff);
+      background: var(--kp-accent, #7c4dff);
+      color: white;
+      cursor: pointer;
+      opacity: 0.8;
+      transition: opacity .2s;
+    }
+    .kp-zoom-reset:hover { opacity: 1; }
     .kp-legend { position:absolute; top:4px; left:8px; display:flex; flex-wrap:wrap; gap:8px; font-size:10px; color:var(--kp-muted); pointer-events:none; }
     .kp-legend-item { display:flex; align-items:center; gap:4px; }
     .kp-legend-dot { width:8px; height:8px; border-radius:50%; }
