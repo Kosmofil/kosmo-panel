@@ -119,17 +119,17 @@ class KosmoPanelEditor extends LitElement {
 
         ${w.type === 'chart' ? html`
           <div class="row">
-            <label>Ширина (span)
-              <select .value=${String(w.span ?? 1)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 1 })}>
-                <option value="0">На всю ширину</option>
-                <option value="1">1 колонка</option>
-                <option value="2">2 колонки</option>
-                <option value="3">3 колонки</option>
-                <option value="4">4 колонки</option>
-                <option value="5">5 колонок</option>
-                <option value="6">6 колонок</option>
-              </select>
-            </label>
+<label>Ширина (span)
+  <select .value=${String(w.span ?? 1)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) })}>
+    <option value="0">На всю ширину</option>
+    <option value="1">1</option>
+    <option value="2">2</option>
+    <option value="3">3</option>
+    <option value="4">4</option>
+    <option value="5">5</option>
+    <option value="6">6</option>
+  </select>
+</label>
             <label>Период
               <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
                 <option value="live">Живой (скользящий)</option>
@@ -155,17 +155,17 @@ class KosmoPanelEditor extends LitElement {
 
         ${w.type === 'multichart' ? html`
           <div class="row">
-            <label>Ширина (span)
-              <select .value=${String(w.span ?? 2)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 2 })}>
-                <option value="0">На всю ширину</option>
-                <option value="1">1 колонка</option>
-                <option value="2">2 колонки</option>
-                <option value="3">3 колонки</option>
-                <option value="4">4 колонки</option>
-                <option value="5">5 колонок</option>
-                <option value="6">6 колонок</option>
-              </select>
-            </label>
+<label>Ширина (span)
+  <select .value=${String(w.span ?? 1)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) })}>
+    <option value="0">На всю ширину</option>
+    <option value="1">1</option>
+    <option value="2">2</option>
+    <option value="3">3</option>
+    <option value="4">4</option>
+    <option value="5">5</option>
+    <option value="6">6</option>
+  </select>
+</label>
             <label>Период
               <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
                 <option value="live">Живой (скользящий)</option>
