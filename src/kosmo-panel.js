@@ -20,7 +20,6 @@ function seriesColor(series, index, accent) {
   return index === 0 ? accent : PALETTE[(index - 1) % PALETTE.length];
 }
 
-// Преобразует значение состояния в число. binary_sensor on/off → 1/0.
 function toNumber(state) {
   if (state == null) return NaN;
   const n = parseFloat(state);
@@ -121,7 +120,7 @@ class KosmoPanel extends LitElement {
         </div>
         <div class="kp-chart-box">
           <canvas id=${safeId}></canvas>
-          <div class="kp-chart-hint">ЛКМ + тянуть — зум · двойной клик — сброс</div>
+          <div class="kp-chart-hint">ЛКМ/тач + тянуть — зум · двойной клик/тап — сброс</div>
         </div>
       </div>
     `;
@@ -138,7 +137,7 @@ class KosmoPanel extends LitElement {
         </div>
         <div class="kp-chart-box kp-chart-box--multi">
           <canvas id=${safeId}></canvas>
-          <div class="kp-chart-hint">ЛКМ + тянуть — зум · двойной клик — сброс</div>
+          <div class="kp-chart-hint">ЛКМ/тач + тянуть — зум · двойной клик/тап — сброс</div>
           ${series.length > 1 ? html`
             <div class="kp-legend">
               ${series.map((s, j) => html`
@@ -275,7 +274,6 @@ class KosmoPanel extends LitElement {
       });
       if (anyPushed) {
         const chart = this._charts[i];
-        // Собираем общий список меток по всем сериям
         const allTimes = new Set();
         series.forEach((s) => {
           const buf = CACHE[`${s.entity}::live`];
@@ -314,13 +312,13 @@ class KosmoPanel extends LitElement {
         tension: 0.4,
         pointRadius: 0,
         borderWidth: 2,
-        spanGaps: true,   // <-- важно: соединять линии через null-точки
+        spanGaps: true,
       };
     });
     const chart = new Chart(canvas, {
       type: 'line',
       data: { labels: [], datasets },
-      options: { ...this._chartOptions(), plugins: { legend: { display: false }, tooltip: { enabled: true, mode: 'index', intersect: false } } },
+      options: this._chartOptions(),
       plugins: this._chartPlugins(),
     });
     this._hydrateMultichart(chart, w);
@@ -347,9 +345,7 @@ class KosmoPanel extends LitElement {
       chart.update('none');
       return;
     }
-    // Грузим все серии параллельно
     const allPts = await Promise.all(series.map((s) => this._loadHistory(s.entity, period)));
-    // Собираем union всех timestamp'ов
     const timeSet = new Set();
     allPts.forEach((pts) => pts.forEach((p) => timeSet.add(p.t)));
     const times = [...timeSet].sort((a, b) => a - b);
@@ -372,7 +368,15 @@ class KosmoPanel extends LitElement {
         x: { display: true, grid: { display: false }, ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 9 }, maxTicksLimit: 6 } },
         y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: 'rgba(255,255,255,0.45)', font: { size: 10 } } },
       },
-      plugins: { legend: { display: false }, tooltip: { enabled: true } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          enabled: true,
+          mode: 'index',
+          intersect: false,
+          filter: (item) => item.raw !== null && item.raw !== undefined,
+        },
+      },
     };
   }
 
@@ -392,21 +396,41 @@ class KosmoPanel extends LitElement {
         },
         beforeEvent(chart, args) {
           const e = args.event; const b = chart._brush; const area = chart.chartArea; if (!area) return;
+          // Mouse
           if (e.type === 'mousedown' && e.native?.button === 0 && e.x >= area.left && e.x <= area.right && e.y >= area.top && e.y <= area.bottom) {
             b.active = true; b.x0 = e.x; b.x1 = e.x; args.changed = true;
-          } else if (e.type === 'mousemove' && b.active) { b.x1 = e.x; args.changed = true;
+          } else if (e.type === 'mousemove' && b.active) {
+            b.x1 = e.x; args.changed = true;
           } else if (e.type === 'mouseup' && b.active) {
             b.active = false;
-            const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1); if (x1 - x0 < 5) return;
-            const xs = chart.scales.x;
-            chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
-            chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
-            chart.update('none'); args.changed = true;
-          } else if (e.type === 'dblclick') {
+            this._applyZoom(chart, b);
+            args.changed = true;
+          }
+          // Touch
+          else if (e.type === 'touchstart' && e.native?.touches?.length === 1 && e.x >= area.left && e.x <= area.right && e.y >= area.top && e.y <= area.bottom) {
+            b.active = true; b.x0 = e.x; b.x1 = e.x; args.changed = true;
+          } else if (e.type === 'touchmove' && b.active && e.native?.touches?.length === 1) {
+            b.x1 = e.x; args.changed = true;
+          } else if (e.type === 'touchend' && b.active) {
+            b.active = false;
+            this._applyZoom(chart, b);
+            args.changed = true;
+          }
+          // Double click/tap — reset
+          else if (e.type === 'dblclick') {
             delete chart.options.scales.x.min; delete chart.options.scales.x.max; chart.update('none'); args.changed = true;
           }
         } },
     ];
+  }
+
+  _applyZoom(chart, b) {
+    const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
+    if (x1 - x0 < 5) return;
+    const xs = chart.scales.x;
+    chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
+    chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
+    chart.update('none');
   }
 
   async _loadHistory(entity, period) {
@@ -484,6 +508,7 @@ class KosmoPanel extends LitElement {
     .kp-button { cursor:pointer; }
     .kp-button.on { border-color:var(--kp-accent,#7c4dff); box-shadow:inset 0 0 0 1px var(--kp-accent,#7c4dff),0 0 24px rgba(124,77,255,.25); }
     .kp-button.on ha-icon { color:var(--kp-accent,#7c4dff); }
+    canvas { touch-action: none; }
   `;
 }
 
