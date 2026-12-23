@@ -29,7 +29,6 @@ function toNumber(state) {
   return NaN;
 }
 
-// Вынесенная функция — плагин не имеет доступа к this класса.
 function applyZoom(chart, b) {
   if (!chart?.canvas?.isConnected) return;
   const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
@@ -40,7 +39,6 @@ function applyZoom(chart, b) {
   chart.update('none');
 }
 
-// Безопасный update — проверяем, что canvas всё ещё в DOM.
 function safeUpdate(chart) {
   if (chart?.canvas?.isConnected) chart.update('none');
 }
@@ -129,8 +127,9 @@ class KosmoPanel extends LitElement {
   _renderChart(w, i) {
     const safeId = `kp-chart-${i}`;
     const zoomed = this._charts[i]?.options?.scales?.x?.min !== undefined;
+    const isFullWidth = w.span === 0;
     return html`
-      <div class="kp-widget kp-chart" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
+      <div class="kp-widget kp-chart ${isFullWidth ? 'kp-chart-full' : ''}" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
         <div class="kp-widget-head">
           <span>${w.name || w.entity}</span>
           <span class="kp-period-tag">${PERIODS[w.period || 'live'].label}</span>
@@ -138,7 +137,7 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box">
           <canvas id=${safeId}></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          ${zoomed ? html`<button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>` : ''}
+          <button class="kp-zoom-reset ${zoomed ? 'active' : ''}" @click=${() => this._resetZoom(i)} ?disabled=${!zoomed}>Сбросить зум</button>
         </div>
       </div>
     `;
@@ -148,8 +147,9 @@ class KosmoPanel extends LitElement {
     const safeId = `kp-mchart-${i}`;
     const series = w.series || [];
     const zoomed = this._charts[i]?.options?.scales?.x?.min !== undefined;
+    const isFullWidth = w.span === 0;
     return html`
-      <div class="kp-widget kp-chart" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
+      <div class="kp-widget kp-chart ${isFullWidth ? 'kp-chart-full' : ''}" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
         <div class="kp-widget-head">
           <span>${w.name || 'Мульти-график'}</span>
           <span class="kp-period-tag">${PERIODS[w.period || 'live'].label}</span>
@@ -157,7 +157,7 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box kp-chart-box--multi">
           <canvas id=${safeId}></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          ${zoomed ? html`<button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>` : ''}
+          <button class="kp-zoom-reset ${zoomed ? 'active' : ''}" @click=${() => this._resetZoom(i)} ?disabled=${!zoomed}>Сбросить зум</button>
           ${series.length > 1 ? html`
             <div class="kp-legend">
               ${series.map((s, j) => html`
@@ -523,7 +523,8 @@ class KosmoPanel extends LitElement {
     .kp-widget::before { content:''; position:absolute; inset:0; background:radial-gradient(400px circle at var(--mx,50%) var(--my,50%), rgba(124,77,255,.14), transparent 60%); opacity:0; transition:opacity .3s ease; pointer-events:none; }
     .kp-widget:hover { transform:translateY(-4px) scale(1.02); border-color:var(--kp-accent,#7c4dff); box-shadow:0 12px 32px rgba(124,77,255,.28),0 0 0 1px rgba(124,77,255,.15) inset; z-index:2; }
     .kp-widget:hover::before { opacity:1; }
-    .kp-chart { grid-column:span var(--span,1); }
+    .kp-chart { grid-column: span var(--span, 1); }
+    .kp-chart-full { grid-column: 1 / -1; }
     .kp-widget-head { display:flex; align-items:center; gap:8px; color:var(--kp-muted); font-size:13px; margin-bottom:10px; }
     .kp-period-tag { margin-left:auto; font-size:10px; padding:2px 8px; border-radius:999px; border:1px solid var(--kp-border); color:var(--kp-muted); }
     ha-icon { --mdc-icon-size:18px; color:var(--kp-muted); }
@@ -542,14 +543,21 @@ class KosmoPanel extends LitElement {
       padding: 2px 8px;
       border-radius: 999px;
       border: 1px solid var(--kp-accent, #7c4dff);
-      background: var(--kp-accent, #7c4dff);
-      color: white;
+      background: transparent;
+      color: var(--kp-accent, #7c4dff);
       cursor: pointer;
-      opacity: 0.8;
-      transition: opacity .2s;
+      opacity: 0.4;
+      transition: opacity .2s, background .2s, color .2s;
       z-index: 3;
     }
-    .kp-zoom-reset:hover { opacity: 1; }
+    .kp-zoom-reset:hover { opacity: 0.7; }
+    .kp-zoom-reset.active {
+      background: var(--kp-accent, #7c4dff);
+      color: white;
+      opacity: 0.9;
+    }
+    .kp-zoom-reset.active:hover { opacity: 1; }
+    .kp-zoom-reset:disabled { cursor: not-allowed; }
     .kp-legend { position:absolute; top:4px; left:8px; display:flex; flex-wrap:wrap; gap:8px; font-size:10px; color:var(--kp-muted); pointer-events:none; }
     .kp-legend-item { display:flex; align-items:center; gap:4px; }
     .kp-legend-dot { width:8px; height:8px; border-radius:50%; }
