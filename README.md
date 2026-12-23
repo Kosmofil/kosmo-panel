@@ -4,7 +4,7 @@
 
 ## Установка через HACS
 1. HACS → ⋮ → Custom repositories
-2. URL: `https://github.com/ТВОЙ_НИК/kosmos-panel`, категория: **Dashboard**
+2. URL: `https://github.com/Kosmofil/kosmo-panel`, категория: **Dashboard**
 3. Найди **Kosmo Panel** → Download
 
 ## Ручная установка
