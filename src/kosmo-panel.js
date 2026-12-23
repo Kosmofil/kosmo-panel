@@ -37,6 +37,10 @@ function applyZoom(chart, b) {
   chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
   chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
   chart.update('none');
+  
+  // Принудительно перерисовать карточку чтобы кнопка сброса зума стала активной
+  const panel = chart.canvas.closest('kosmo-panel');
+  if (panel) panel.requestUpdate();
 }
 
 function safeUpdate(chart) {
@@ -129,7 +133,9 @@ class KosmoPanel extends LitElement {
     const zoomed = this._charts[i]?.options?.scales?.x?.min !== undefined;
     const isFullWidth = w.span === 0;
     return html`
-      <div class="kp-widget kp-chart ${isFullWidth ? 'kp-chart-full' : ''}" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
+      <div class="kp-widget kp-chart ${isFullWidth ? 'kp-chart-full' : ''}" 
+           style="${isFullWidth ? '' : `--span:${w.span || 1}`}" 
+           @mousemove=${this._onMouseMove}>
         <div class="kp-widget-head">
           <span>${w.name || w.entity}</span>
           <span class="kp-period-tag">${PERIODS[w.period || 'live'].label}</span>
@@ -137,7 +143,9 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box">
           <canvas id=${safeId}></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          <button class="kp-zoom-reset ${zoomed ? 'active' : ''}" @click=${() => this._resetZoom(i)} ?disabled=${!zoomed}>Сбросить зум</button>
+          <button class="kp-zoom-reset ${zoomed ? 'active' : ''}" 
+                  @click=${() => this._resetZoom(i)} 
+                  ?disabled=${!zoomed}>Сбросить зум</button>
         </div>
       </div>
     `;
@@ -149,7 +157,9 @@ class KosmoPanel extends LitElement {
     const zoomed = this._charts[i]?.options?.scales?.x?.min !== undefined;
     const isFullWidth = w.span === 0;
     return html`
-      <div class="kp-widget kp-chart ${isFullWidth ? 'kp-chart-full' : ''}" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
+      <div class="kp-widget kp-chart ${isFullWidth ? 'kp-chart-full' : ''}" 
+           style="${isFullWidth ? '' : `--span:${w.span || 1}`}" 
+           @mousemove=${this._onMouseMove}>
         <div class="kp-widget-head">
           <span>${w.name || 'Мульти-график'}</span>
           <span class="kp-period-tag">${PERIODS[w.period || 'live'].label}</span>
@@ -157,7 +167,9 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box kp-chart-box--multi">
           <canvas id=${safeId}></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          <button class="kp-zoom-reset ${zoomed ? 'active' : ''}" @click=${() => this._resetZoom(i)} ?disabled=${!zoomed}>Сбросить зум</button>
+          <button class="kp-zoom-reset ${zoomed ? 'active' : ''}" 
+                  @click=${() => this._resetZoom(i)} 
+                  ?disabled=${!zoomed}>Сбросить зум</button>
           ${series.length > 1 ? html`
             <div class="kp-legend">
               ${series.map((s, j) => html`
@@ -524,7 +536,7 @@ class KosmoPanel extends LitElement {
     .kp-widget:hover { transform:translateY(-4px) scale(1.02); border-color:var(--kp-accent,#7c4dff); box-shadow:0 12px 32px rgba(124,77,255,.28),0 0 0 1px rgba(124,77,255,.15) inset; z-index:2; }
     .kp-widget:hover::before { opacity:1; }
     .kp-chart { grid-column: span var(--span, 1); }
-    .kp-chart-full { grid-column: 1 / -1; }
+    .kp-chart-full { grid-column: 1 / -1 !important; }
     .kp-widget-head { display:flex; align-items:center; gap:8px; color:var(--kp-muted); font-size:13px; margin-bottom:10px; }
     .kp-period-tag { margin-left:auto; font-size:10px; padding:2px 8px; border-radius:999px; border:1px solid var(--kp-border); color:var(--kp-muted); }
     ha-icon { --mdc-icon-size:18px; color:var(--kp-muted); }
