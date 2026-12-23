@@ -189,14 +189,15 @@ class KosmoPanel extends LitElement {
     return document.createElement('kosmo-panel-editor');
   }
 
-  static getStubConfig(hass) {
-    const firstSensor = Object.keys(hass.states).find((e) => e.startsWith('sensor.'));
-    return {
-      title: 'Kosmo Panel',
-      columns: 3,
-      widgets: firstSensor ? [{ type: 'sensor', entity: firstSensor, name: 'Датчик' }] : [],
-    };
-  }
+static getStubConfig(hass) {
+  const entities = hass?.states ? Object.keys(hass.states) : [];
+  const firstSensor = entities.find((e) => e.startsWith('sensor.'));
+  return {
+    title: 'Kosmo Panel',
+    columns: 3,
+    widgets: firstSensor ? [{ type: 'sensor', entity: firstSensor, name: 'Датчик' }] : [],
+  };
+}
 
   getCardSize() { return 4; }
 
@@ -276,9 +277,7 @@ if (!customElements.get(TAG)) {
 }
 
 window.customCards = window.customCards || [];
-window.customCards.push({
-  type: TAG,
-  name: 'Kosmo Panel',
-  description: 'Custom visual panel with live charts and dynamic effects',
-  preview: true,
-});
+if (!window.customCards.find((c) => c.type === TAG)) {
+  window.customCards.push({ type: TAG, name: 'Kosmo Panel',
+    description: 'Custom visual panel with live charts and dynamic effects', preview: true });
+}
