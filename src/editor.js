@@ -31,6 +31,39 @@ class KosmoPanelEditor extends LitElement {
     this._update({ widgets: this._config.widgets.filter((_, idx) => idx !== i) });
   }
 
+  // --- методы для multichart ---
+  _seriesDefaultColor(j) {
+    const palette = ['#7c4dff', '#00e5ff', '#ff6d00', '#00e676', '#ff1744', '#ffea00', '#d500f9'];
+    return palette[j % palette.length];
+  }
+
+  _addSeries(i) {
+    const widgets = this._config.widgets.map((w, idx) => {
+      if (idx !== i) return w;
+      const series = [...(w.series || []), { entity: '', name: '', color: '' }];
+      return { ...w, series };
+    });
+    this._update({ widgets });
+  }
+
+  _removeSeries(i, j) {
+    const widgets = this._config.widgets.map((w, idx) => {
+      if (idx !== i) return w;
+      const series = (w.series || []).filter((_, idx2) => idx2 !== j);
+      return { ...w, series };
+    });
+    this._update({ widgets });
+  }
+
+  _updateSeries(i, j, patch) {
+    const widgets = this._config.widgets.map((w, idx) => {
+      if (idx !== i) return w;
+      const series = (w.series || []).map((s, idx2) => idx2 === j ? { ...s, ...patch } : s);
+      return { ...w, series };
+    });
+    this._update({ widgets });
+  }
+
   render() {
     if (!this._config) return html``;
     const entities = this.hass ? Object.keys(this.hass.states).sort() : [];
@@ -70,6 +103,7 @@ class KosmoPanelEditor extends LitElement {
             <select .value=${w.type} @change=${(e) => this._updateWidget(i, { type: e.target.value })}>
               <option value="sensor">sensor</option>
               <option value="chart">chart</option>
+              <option value="multichart">multichart</option>
               <option value="button">button</option>
             </select>
           </label>
@@ -83,80 +117,81 @@ class KosmoPanelEditor extends LitElement {
           </label>
           <button class="del" title="Удалить" @click=${() => this._removeWidget(i)}>✕</button>
         </div>
-${w.type === 'chart' ? html`
-  <div class="row">
-    <label>Ширина (span)
-      <input type="number" min="1" max="6" .value=${String(w.span ?? 1)}
-        @input=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 1 })} />
-    </label>
-    <label>Период
-      <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
-        <option value="live">Живой (скользящий)</option>
-        <option value="1h">Час</option>
-        <option value="24h">Сутки</option>
-        <option value="7d">Неделя</option>
-      </select>
-    </label>
-    <label>Интервал, сек
-      <input type="number" min="1" .value=${String(w.interval ?? 5)}
-        @input=${(e) => this._updateWidget(i, { interval: parseInt(e.target.value) || 5 })} />
-    </label>
-    <label>Точек
-      <input type="number" min="10" .value=${String(w.points ?? 60)}
-        @input=${(e) => this._updateWidget(i, { points: parseInt(e.target.value) || 60 })} />
-    </label>
-    <label>Цвет линии
-      <input type="color" .value=${w.color || this._config.accent || '#7c4dff'}
-        @input=${(e) => this._updateWidget(i, { color: e.target.value })} />
-    </label>
-  </div>
-` : ''}
 
-${w.type === 'multichart' ? html`
-  <div class="row">
-    <label>Ширина (span)
-      <input type="number" min="1" max="6" .value=${String(w.span ?? 2)}
-        @input=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 2 })} />
-    </label>
-    <label>Период
-      <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
-        <option value="live">Живой (скользящий)</option>
-        <option value="1h">Час</option>
-        <option value="24h">Сутки</option>
-        <option value="7d">Неделя</option>
-      </select>
-    </label>
-    <label>Интервал, сек
-      <input type="number" min="1" .value=${String(w.interval ?? 10)}
-        @input=${(e) => this._updateWidget(i, { interval: parseInt(e.target.value) || 10 })} />
-    </label>
-    <label>Точек
-      <input type="number" min="10" .value=${String(w.points ?? 60)}
-        @input=${(e) => this._updateWidget(i, { points: parseInt(e.target.value) || 60 })} />
-    </label>
-  </div>
-  <h4>Серии</h4>
-  ${(w.series || []).map((s, j) => html`
-    <div class="series-box">
-      <div class="row">
-        <label>Объект (entity)
-          <input type="text" list="kp-entities" .value=${s.entity || ''}
-            @input=${(e) => this._updateSeries(i, j, { entity: e.target.value })} />
-        </label>
-        <label>Название серии
-          <input type="text" .value=${s.name || ''}
-            @input=${(e) => this._updateSeries(i, j, { name: e.target.value })} />
-        </label>
-        <label>Цвет
-          <input type="color" .value=${s.color || this._seriesDefaultColor(j)}
-            @input=${(e) => this._updateSeries(i, j, { color: e.target.value })} />
-        </label>
-        <button class="del" title="Удалить серию" @click=${() => this._removeSeries(i, j)}>✕</button>
-      </div>
-    </div>
-  `)}
-  <button class="add" @click=${() => this._addSeries(i)}>+ Добавить серию</button>
-` : ''}
+        ${w.type === 'chart' ? html`
+          <div class="row">
+            <label>Ширина (span)
+              <input type="number" min="1" max="6" .value=${String(w.span ?? 1)}
+                @input=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 1 })} />
+            </label>
+            <label>Период
+              <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
+                <option value="live">Живой (скользящий)</option>
+                <option value="1h">Час</option>
+                <option value="24h">Сутки</option>
+                <option value="7d">Неделя</option>
+              </select>
+            </label>
+            <label>Интервал, сек
+              <input type="number" min="1" .value=${String(w.interval ?? 5)}
+                @input=${(e) => this._updateWidget(i, { interval: parseInt(e.target.value) || 5 })} />
+            </label>
+            <label>Точек
+              <input type="number" min="10" .value=${String(w.points ?? 60)}
+                @input=${(e) => this._updateWidget(i, { points: parseInt(e.target.value) || 60 })} />
+            </label>
+            <label>Цвет линии
+              <input type="color" .value=${w.color || this._config.accent || '#7c4dff'}
+                @input=${(e) => this._updateWidget(i, { color: e.target.value })} />
+            </label>
+          </div>
+        ` : ''}
+
+        ${w.type === 'multichart' ? html`
+          <div class="row">
+            <label>Ширина (span)
+              <input type="number" min="1" max="6" .value=${String(w.span ?? 2)}
+                @input=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 2 })} />
+            </label>
+            <label>Период
+              <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
+                <option value="live">Живой (скользящий)</option>
+                <option value="1h">Час</option>
+                <option value="24h">Сутки</option>
+                <option value="7d">Неделя</option>
+              </select>
+            </label>
+            <label>Интервал, сек
+              <input type="number" min="1" .value=${String(w.interval ?? 10)}
+                @input=${(e) => this._updateWidget(i, { interval: parseInt(e.target.value) || 10 })} />
+            </label>
+            <label>Точек
+              <input type="number" min="10" .value=${String(w.points ?? 60)}
+                @input=${(e) => this._updateWidget(i, { points: parseInt(e.target.value) || 60 })} />
+            </label>
+          </div>
+          <h4>Серии</h4>
+          ${(w.series || []).map((s, j) => html`
+            <div class="series-box">
+              <div class="row">
+                <label>Объект (entity)
+                  <input type="text" list="kp-entities" .value=${s.entity || ''}
+                    @input=${(e) => this._updateSeries(i, j, { entity: e.target.value })} />
+                </label>
+                <label>Название серии
+                  <input type="text" .value=${s.name || ''}
+                    @input=${(e) => this._updateSeries(i, j, { name: e.target.value })} />
+                </label>
+                <label>Цвет
+                  <input type="color" .value=${s.color || this._seriesDefaultColor(j)}
+                    @input=${(e) => this._updateSeries(i, j, { color: e.target.value })} />
+                </label>
+                <button class="del" title="Удалить серию" @click=${() => this._removeSeries(i, j)}>✕</button>
+              </div>
+            </div>
+          `)}
+          <button class="add" @click=${() => this._addSeries(i)}>+ Добавить серию</button>
+        ` : ''}
       </div>
     `;
   }
@@ -164,6 +199,7 @@ ${w.type === 'multichart' ? html`
   static styles = css`
     :host { display: block; padding: 8px; color: var(--primary-text-color); }
     h3 { margin: 12px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .5px; opacity: .7; }
+    h4 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; opacity: .7; }
     .row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; align-items: flex-end; }
     label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; flex: 1; min-width: 120px; }
     input, select {
@@ -174,6 +210,13 @@ ${w.type === 'multichart' ? html`
     .widget-box {
       border: 1px solid var(--divider-color, #333); border-radius: 12px;
       padding: 12px; margin-bottom: 12px; background: rgba(125,125,125,.08);
+    }
+    .series-box {
+      border: 1px solid var(--divider-color, #333);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: rgba(125,125,125,0.05);
     }
     .del { background: transparent; border: none; color: #ff6b6b; font-size: 16px; cursor: pointer; padding: 8px; }
     .add {
