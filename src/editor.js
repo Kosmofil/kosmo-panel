@@ -83,33 +83,80 @@ class KosmoPanelEditor extends LitElement {
           </label>
           <button class="del" title="Удалить" @click=${() => this._removeWidget(i)}>✕</button>
         </div>
-        ${w.type === 'chart' ? html`
-          <div class="row">
-            <label>Ширина (span)
-              <input type="number" min="1" max="6" .value=${String(w.span ?? 1)}
-                @input=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 1 })} />
-            </label>
-            <label>Интервал, сек
-              <input type="number" min="1" .value=${String(w.interval ?? 5)}
-                @input=${(e) => this._updateWidget(i, { interval: parseInt(e.target.value) || 5 })} />
-            </label>
-            <label>Точек на графике
-              <input type="number" min="10" .value=${String(w.points ?? 60)}
-                @input=${(e) => this._updateWidget(i, { points: parseInt(e.target.value) || 60 })} />
-            </label>
-            <label>Цвет линии
-              <input type="color" .value=${w.color || this._config.accent || '#7c4dff'}
-                @input=${(e) => this._updateWidget(i, { color: e.target.value })} />
-            </label>
-            <label>Период
-             <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
-              <option value="live">Живой (скользящий)</option>
-              <option value="1h">Час</option>
-              <option value="24h">Сутки</option>
-              <option value="7d">Неделя</option>
-             </select>
-            </label>
-          </div>` : ''}
+${w.type === 'chart' ? html`
+  <div class="row">
+    <label>Ширина (span)
+      <input type="number" min="1" max="6" .value=${String(w.span ?? 1)}
+        @input=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 1 })} />
+    </label>
+    <label>Период
+      <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
+        <option value="live">Живой (скользящий)</option>
+        <option value="1h">Час</option>
+        <option value="24h">Сутки</option>
+        <option value="7d">Неделя</option>
+      </select>
+    </label>
+    <label>Интервал, сек
+      <input type="number" min="1" .value=${String(w.interval ?? 5)}
+        @input=${(e) => this._updateWidget(i, { interval: parseInt(e.target.value) || 5 })} />
+    </label>
+    <label>Точек
+      <input type="number" min="10" .value=${String(w.points ?? 60)}
+        @input=${(e) => this._updateWidget(i, { points: parseInt(e.target.value) || 60 })} />
+    </label>
+    <label>Цвет линии
+      <input type="color" .value=${w.color || this._config.accent || '#7c4dff'}
+        @input=${(e) => this._updateWidget(i, { color: e.target.value })} />
+    </label>
+  </div>
+` : ''}
+
+${w.type === 'multichart' ? html`
+  <div class="row">
+    <label>Ширина (span)
+      <input type="number" min="1" max="6" .value=${String(w.span ?? 2)}
+        @input=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 2 })} />
+    </label>
+    <label>Период
+      <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
+        <option value="live">Живой (скользящий)</option>
+        <option value="1h">Час</option>
+        <option value="24h">Сутки</option>
+        <option value="7d">Неделя</option>
+      </select>
+    </label>
+    <label>Интервал, сек
+      <input type="number" min="1" .value=${String(w.interval ?? 10)}
+        @input=${(e) => this._updateWidget(i, { interval: parseInt(e.target.value) || 10 })} />
+    </label>
+    <label>Точек
+      <input type="number" min="10" .value=${String(w.points ?? 60)}
+        @input=${(e) => this._updateWidget(i, { points: parseInt(e.target.value) || 60 })} />
+    </label>
+  </div>
+  <h4>Серии</h4>
+  ${(w.series || []).map((s, j) => html`
+    <div class="series-box">
+      <div class="row">
+        <label>Объект (entity)
+          <input type="text" list="kp-entities" .value=${s.entity || ''}
+            @input=${(e) => this._updateSeries(i, j, { entity: e.target.value })} />
+        </label>
+        <label>Название серии
+          <input type="text" .value=${s.name || ''}
+            @input=${(e) => this._updateSeries(i, j, { name: e.target.value })} />
+        </label>
+        <label>Цвет
+          <input type="color" .value=${s.color || this._seriesDefaultColor(j)}
+            @input=${(e) => this._updateSeries(i, j, { color: e.target.value })} />
+        </label>
+        <button class="del" title="Удалить серию" @click=${() => this._removeSeries(i, j)}>✕</button>
+      </div>
+    </div>
+  `)}
+  <button class="add" @click=${() => this._addSeries(i)}>+ Добавить серию</button>
+` : ''}
       </div>
     `;
   }

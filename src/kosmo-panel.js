@@ -4,8 +4,6 @@ import './editor.js';
 
 const TAG = 'kosmo-panel';
 
-// Глобальный кэш точек, переживающий пересоздание элемента (фикс "пропадают данные").
-// Ключ: `${entity}::${period}`. Не растёт бесконечно — ограничиваемся points/MAX_POINTS.
 const CACHE = window.__kosmoPanelCache ??= {};
 
 const PERIODS = {
@@ -14,6 +12,13 @@ const PERIODS = {
   '24h': { label: 'Сутки', ms: 86400e3 },
   '7d': { label: 'Неделя', ms: 7 * 86400e3 },
 };
+
+const PALETTE = ['#00e5ff', '#ff6d00', '#00e676', '#ff1744', '#ffea00', '#d500f9', '#18ffff', '#76ff03'];
+
+function seriesColor(series, index, accent) {
+  if (series.color) return series.color;
+  return index === 0 ? accent : PALETTE[(index - 1) % PALETTE.length];
+}
 
 class KosmoPanel extends LitElement {
   static properties = {
@@ -64,17 +69,18 @@ class KosmoPanel extends LitElement {
           <span class="kp-title">${this.config.title}</span>
         </div>
         <div class="kp-grid" style="--cols:${this.config.columns}">
-          ${this.config.widgets.map((w) => this._renderWidget(w))}
+          ${this.config.widgets.map((w, i) => this._renderWidget(w, i))}
         </div>
       </ha-card>
     `;
   }
 
-  _renderWidget(w) {
+  _renderWidget(w, i) {
     switch (w.type) {
-      case 'sensor': return this._renderSensor(w);
-      case 'chart':  return this._renderChart(w);
-      case 'button': return this._renderButton(w);
+      case 'sensor':    return this._renderSensor(w);
+      case 'chart':     return this._renderChart(w, i);
+      case 'multichart':return this._renderMultichart(w, i);
+      case 'button':    return this._renderButton(w);
       default: return html`<div class="kp-widget" @mousemove=${this._onMouseMove}>unknown: ${w.type}</div>`;
     }
   }
@@ -95,8 +101,8 @@ class KosmoPanel extends LitElement {
     `;
   }
 
-  _renderChart(w) {
-    const safeId = `kp-chart-${w.entity.replace(/\./g, '_')}`;
+  _renderChart(w, i) {
+    const safeId = `kp-chart-${i}`;
     return html`
       <div class="kp-widget kp-chart" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
         <div class="kp-widget-head">
@@ -105,7 +111,34 @@ class KosmoPanel extends LitElement {
         </div>
         <div class="kp-chart-box">
           <canvas id=${safeId}></canvas>
-          <div class="kp-chart-hint">Зажмите ЛКМ и тяните — зум · двойной клик — сброс</div>
+          <div class="kp-chart-hint">ЛКМ + тянуть — зум · двойной клик — сброс</div>
+        </div>
+      </div>
+    `;
+  }
+
+  _renderMultichart(w, i) {
+    const safeId = `kp-mchart-${i}`;
+    const series = w.series || [];
+    return html`
+      <div class="kp-widget kp-chart" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
+        <div class="kp-widget-head">
+          <span>${w.name || 'Мульти-график'}</span>
+          <span class="kp-period-tag">${PERIODS[w.period || 'live'].label}</span>
+        </div>
+        <div class="kp-chart-box kp-chart-box--multi">
+          <canvas id=${safeId}></canvas>
+          <div class="kp-chart-hint">ЛКМ + тянуть — зум · двойной клик — сброс</div>
+          ${series.length > 1 ? html`
+            <div class="kp-legend">
+              ${series.map((s, j) => html`
+                <span class="kp-legend-item">
+                  <span class="kp-legend-dot" style="background:${seriesColor(s, j, this.config.accent)}"></span>
+                  ${s.name || s.entity}
+                </span>
+              `)}
+            </div>
+          ` : ''}
         </div>
       </div>
     `;
@@ -136,39 +169,35 @@ class KosmoPanel extends LitElement {
   }
 
   _updateCharts() {
-    this.config.widgets
-      .filter((w) => w.type === 'chart')
-      .forEach((w) => {
-        const safeId = `kp-chart-${w.entity.replace(/\./g, '_')}`;
-        const canvas = this.renderRoot.querySelector(`#${safeId}`);
-        if (!canvas) return;
-
-        const existing = this._charts[w.entity];
-        if (existing && existing.canvas !== canvas) {
-          existing.destroy();
-          this._charts[w.entity] = null;
-        }
-        if (!this._charts[w.entity]) {
-          this._charts[w.entity] = this._createChart(canvas, w);
-        }
-
-        // Живой режим: пушим текущее состояние по интервалу.
-        if ((w.period || 'live') === 'live') {
-          const s = this.hass?.states[w.entity];
-          const value = s ? parseFloat(s.state) : NaN;
-          if (isNaN(value)) return;
-          const intervalMs = (w.interval || 5) * 1000;
-          const now = Date.now();
-          if (!this._lastPush[w.entity] || now - this._lastPush[w.entity] >= intervalMs) {
-            this._lastPush[w.entity] = now;
-            this._pushLive(w, value, now);
-          }
-        }
-      });
+    this.config.widgets.forEach((w, i) => {
+      if (w.type === 'chart') this._tickChart(w, i);
+      else if (w.type === 'multichart') this._tickMultichart(w, i);
+    });
   }
 
-  _pushLive(w, value, now) {
-    const chart = this._charts[w.entity];
+  _tickChart(w, i) {
+    const canvas = this.renderRoot.querySelector(`#kp-chart-${i}`);
+    if (!canvas) return;
+    if (!this._charts[i] || this._charts[i].canvas !== canvas) {
+      this._charts[i]?.destroy();
+      this._charts[i] = this._createChart(canvas, w);
+    }
+    if ((w.period || 'live') === 'live') {
+      const s = this.hass?.states[w.entity];
+      const value = s ? parseFloat(s.state) : NaN;
+      if (isNaN(value)) return;
+      const intervalMs = (w.interval || 5) * 1000;
+      const now = Date.now();
+      if (!this._lastPush[w.entity] || now - this._lastPush[w.entity] >= intervalMs) {
+        this._lastPush[w.entity] = now;
+        this._pushLive(w, i, value, now);
+      }
+    }
+  }
+
+  _pushLive(w, i, value, now) {
+    const chart = this._charts[i];
+    if (!chart) return;
     const maxPoints = w.points || 60;
     const key = `${w.entity}::live`;
     const buf = (CACHE[key] ??= { period: 'live', points: [] });
@@ -183,52 +212,14 @@ class KosmoPanel extends LitElement {
     const color = w.color || this.config.accent;
     const chart = new Chart(canvas, {
       type: 'line',
-      data: { labels: [], datasets: [{ data: [], borderColor: color, backgroundColor: color + '33', fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 }] },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        // ВАЖНО: расширяем events, иначе brush-zoom не ловит mousedown/mouseup/dblclick.
-        events: ['mousemove', 'mouseout', 'click', 'dblclick', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend'],
-        scales: {
-          x: { display: true, grid: { display: false }, ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 9 }, maxTicksLimit: 6 } },
-          y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: 'rgba(255,255,255,0.45)', font: { size: 10 } } },
-        },
-        plugins: { legend: { display: false }, tooltip: { enabled: true } },
+      data: {
+        labels: [],
+        datasets: [{ data: [], borderColor: color, backgroundColor: color + '33',
+                     fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2 }],
       },
-      plugins: [
-        { id: 'glow',
-          beforeDatasetDraw(chart, args) { chart.ctx.save(); chart.ctx.shadowColor = args.meta.dataset.options.borderColor; chart.ctx.shadowBlur = 14; },
-          afterDatasetDraw(chart) { chart.ctx.restore(); } },
-        { id: 'brushZoom',
-          afterInit(chart) { chart._brush = { active: false, x0: 0, x1: 0 }; },
-          afterDraw(chart) {
-            const b = chart._brush; if (!b.active) return;
-            const ctx = chart.ctx; const { top, bottom } = chart.chartArea;
-            const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
-            ctx.save(); ctx.fillStyle = 'rgba(124,77,255,0.18)'; ctx.strokeStyle = 'rgba(124,77,255,0.7)';
-            ctx.fillRect(x0, top, x1 - x0, bottom - top); ctx.strokeRect(x0, top, x1 - x0, bottom - top); ctx.restore();
-          },
-          beforeEvent(chart, args) {
-            const e = args.event; const b = chart._brush; const area = chart.chartArea; if (!area) return;
-            if (e.type === 'mousedown' && e.native?.button === 0 && e.x >= area.left && e.x <= area.right && e.y >= area.top && e.y <= area.bottom) {
-              b.active = true; b.x0 = e.x; b.x1 = e.x; args.changed = true;
-            } else if (e.type === 'mousemove' && b.active) { b.x1 = e.x; args.changed = true;
-            } else if (e.type === 'mouseup' && b.active) {
-              b.active = false;
-              const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1); if (x1 - x0 < 5) return;
-              const xs = chart.scales.x;
-              chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
-              chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
-              chart.update('none'); args.changed = true;
-            } else if (e.type === 'dblclick') {
-              delete chart.options.scales.x.min; delete chart.options.scales.x.max; chart.update('none'); args.changed = true;
-            }
-          } },
-      ],
+      options: this._chartOptions(),
+      plugins: this._chartPlugins(),
     });
-
-    // Заполняем график существующими данными (чтобы пережить remount) или тянем историю.
     this._hydrateChart(chart, w);
     return chart;
   }
@@ -244,20 +235,168 @@ class KosmoPanel extends LitElement {
       }
       return;
     }
-    // Не live: тянем историю из recorder.
     const pts = await this._loadHistory(w.entity, period);
-    chart.data.labels = pts.map((p) => new Date(p.t).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }));
+    chart.data.labels = pts.map((p) => this._fmtTime(p.t, period));
     chart.data.datasets[0].data = pts.map((p) => p.v);
     chart.update('none');
   }
 
-  // Загрузка истории. Для коротких периодов — REST /api/history/period с даунсэмплингом.
-  // Для недели — WebSocket statistics (часовые mean), чтобы не тянуть сырьё и не грузить память.
+  _tickMultichart(w, i) {
+    const canvas = this.renderRoot.querySelector(`#kp-mchart-${i}`);
+    if (!canvas) return;
+    if (!this._charts[i] || this._charts[i].canvas !== canvas) {
+      this._charts[i]?.destroy();
+      this._charts[i] = this._createMultichart(canvas, w);
+    }
+    if ((w.period || 'live') === 'live') {
+      const intervalMs = (w.interval || 5) * 1000;
+      const now = Date.now();
+      const series = w.series || [];
+      let anyPushed = false;
+      series.forEach((s) => {
+        const sv = this.hass?.states[s.entity];
+        const v = sv ? parseFloat(sv.state) : NaN;
+        if (isNaN(v)) return;
+        if (!this._lastPush[s.entity] || now - this._lastPush[s.entity] >= intervalMs) {
+          this._lastPush[s.entity] = now;
+          this._pushMultichartLive(w, s, v, now);
+          anyPushed = true;
+        }
+      });
+      if (anyPushed) {
+        const chart = this._charts[i];
+        const maxPoints = w.points || 60;
+        const firstBuf = CACHE[`${series[0].entity}::live`];
+        if (firstBuf?.points?.length) {
+          chart.data.labels = firstBuf.points.map((p) => new Date(p.t).toLocaleTimeString());
+          chart.data.datasets.forEach((ds, j) => {
+            const buf = CACHE[`${series[j].entity}::live`];
+            ds.data = buf?.points?.map((p) => p.v) ?? [];
+            while (ds.data.length < firstBuf.points.length) ds.data.unshift(null);
+          });
+          chart.update('none');
+        }
+      }
+    }
+  }
+
+  _pushMultichartLive(w, s, value, now) {
+    const maxPoints = w.points || 60;
+    const key = `${s.entity}::live`;
+    const buf = (CACHE[key] ??= { period: 'live', points: [] });
+    buf.points.push({ t: now, v: value });
+    if (buf.points.length > maxPoints) buf.points.shift();
+  }
+
+  _createMultichart(canvas, w) {
+    const series = w.series || [];
+    const datasets = series.map((s, j) => {
+      const color = seriesColor(s, j, this.config.accent);
+      return {
+        label: s.name || s.entity,
+        data: [],
+        borderColor: color,
+        backgroundColor: color + '33',
+        fill: false,
+        tension: 0.4,
+        pointRadius: 0,
+        borderWidth: 2,
+      };
+    });
+    const chart = new Chart(canvas, {
+      type: 'line',
+      data: { labels: [], datasets },
+      options: { ...this._chartOptions(), plugins: { legend: { display: false }, tooltip: { enabled: true, mode: 'index', intersect: false } } },
+      plugins: this._chartPlugins(),
+    });
+    this._hydrateMultichart(chart, w);
+    return chart;
+  }
+
+  async _hydrateMultichart(chart, w) {
+    const period = w.period || 'live';
+    const series = w.series || [];
+    if (period === 'live') {
+      const firstBuf = CACHE[`${series[0]?.entity}::live`];
+      if (firstBuf?.points?.length) {
+        chart.data.labels = firstBuf.points.map((p) => new Date(p.t).toLocaleTimeString());
+        chart.data.datasets.forEach((ds, j) => {
+          const buf = CACHE[`${series[j].entity}::live`];
+          ds.data = buf?.points?.map((p) => p.v) ?? [];
+        });
+        chart.update('none');
+      }
+      return;
+    }
+    const allPts = await Promise.all(series.map((s) => this._loadHistory(s.entity, period)));
+    const labels = allPts[0]?.map((p) => this._fmtTime(p.t, period)) ?? [];
+    chart.data.labels = labels;
+    chart.data.datasets.forEach((ds, j) => {
+      const pts = allPts[j] || [];
+      if (pts.length === labels.length) {
+        ds.data = pts.map((p) => p.v);
+      } else {
+        const map = new Map(pts.map((p) => [p.t, p.v]));
+        ds.data = (allPts[0] || []).map((p) => {
+          const hit = pts.find((x) => Math.abs(x.t - p.t) < PERIODS[period].ms / 200);
+          return hit ? hit.v : null;
+        });
+      }
+    });
+    chart.update('none');
+  }
+
+  _chartOptions() {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      events: ['mousemove','mouseout','click','dblclick','mousedown','mouseup','touchstart','touchmove','touchend'],
+      scales: {
+        x: { display: true, grid: { display: false }, ticks: { color: 'rgba(255,255,255,0.4)', font: { size: 9 }, maxTicksLimit: 6 } },
+        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: 'rgba(255,255,255,0.45)', font: { size: 10 } } },
+      },
+      plugins: { legend: { display: false }, tooltip: { enabled: true } },
+    };
+  }
+
+  _chartPlugins() {
+    return [
+      { id: 'glow',
+        beforeDatasetDraw(chart, args) { chart.ctx.save(); chart.ctx.shadowColor = args.meta.dataset.options.borderColor; chart.ctx.shadowBlur = 14; },
+        afterDatasetDraw(chart) { chart.ctx.restore(); } },
+      { id: 'brushZoom',
+        afterInit(chart) { chart._brush = { active: false, x0: 0, x1: 0 }; },
+        afterDraw(chart) {
+          const b = chart._brush; if (!b.active) return;
+          const ctx = chart.ctx; const { top, bottom } = chart.chartArea;
+          const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
+          ctx.save(); ctx.fillStyle = 'rgba(124,77,255,0.18)'; ctx.strokeStyle = 'rgba(124,77,255,0.7)';
+          ctx.fillRect(x0, top, x1 - x0, bottom - top); ctx.strokeRect(x0, top, x1 - x0, bottom - top); ctx.restore();
+        },
+        beforeEvent(chart, args) {
+          const e = args.event; const b = chart._brush; const area = chart.chartArea; if (!area) return;
+          if (e.type === 'mousedown' && e.native?.button === 0 && e.x >= area.left && e.x <= area.right && e.y >= area.top && e.y <= area.bottom) {
+            b.active = true; b.x0 = e.x; b.x1 = e.x; args.changed = true;
+          } else if (e.type === 'mousemove' && b.active) { b.x1 = e.x; args.changed = true;
+          } else if (e.type === 'mouseup' && b.active) {
+            b.active = false;
+            const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1); if (x1 - x0 < 5) return;
+            const xs = chart.scales.x;
+            chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
+            chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
+            chart.update('none'); args.changed = true;
+          } else if (e.type === 'dblclick') {
+            delete chart.options.scales.x.min; delete chart.options.scales.x.max; chart.update('none'); args.changed = true;
+          }
+        } },
+    ];
+  }
+
   async _loadHistory(entity, period) {
     const MAX_POINTS = 180;
     const end = new Date();
     const start = new Date(end.getTime() - PERIODS[period].ms);
-
     if (period === '7d') {
       try {
         const res = await this.hass.connection.sendMessagePromise({
@@ -268,31 +407,26 @@ class KosmoPanel extends LitElement {
           types: ['mean'],
         });
         const rows = res?.[entity] || [];
-        return rows.map((r) => ({ t: new Date(r.start).getTime(), v: Number(r.mean) }))
-                   .filter((p) => !isNaN(p.v));
-      } catch { /* fallback на history ниже */ }
+        return rows.map((r) => ({ t: new Date(r.start).getTime(), v: Number(r.mean) })).filter((p) => !isNaN(p.v));
+      } catch { /* fallthrough */ }
     }
-
     try {
-      const q = new URLSearchParams({
-        filter_entity_id: entity,
-        end_time: end.toISOString(),
-        minimal_response: '1',
-        no_attributes: '1',
-      });
+      const q = new URLSearchParams({ filter_entity_id: entity, end_time: end.toISOString(), minimal_response: '1', no_attributes: '1' });
       const resp = await this.hass.callApi('get', `history/period/${start.toISOString()}?${q}`);
       const rows = resp?.[0] || [];
-      const parsed = rows.map((r) => ({ t: new Date(r.last_changed).getTime(), v: parseFloat(r.state) }))
-                         .filter((p) => !isNaN(p.v));
-      // Даунсэмплинг: рисуем не больше MAX_POINTS, иначе тяжёлый ответ за сутки/неделю.
+      const parsed = rows.map((r) => ({ t: new Date(r.last_changed).getTime(), v: parseFloat(r.state) })).filter((p) => !isNaN(p.v));
       if (parsed.length <= MAX_POINTS) return parsed;
       const step = parsed.length / MAX_POINTS;
       const out = [];
       for (let i = 0; i < parsed.length; i += step) out.push(parsed[Math.floor(i)]);
       return out;
-    } catch {
-      return [];
-    }
+    } catch { return []; }
+  }
+
+  _fmtTime(ts, period) {
+    const d = new Date(ts);
+    if (period === '7d') return d.toLocaleDateString([], { month: '2-digit', day: '2-digit' });
+    return d.toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
   static getConfigElement() { return document.createElement('kosmo-panel-editor'); }
@@ -324,8 +458,12 @@ class KosmoPanel extends LitElement {
     .kp-unit { font-size:14px; color:var(--kp-muted); margin-left:4px; }
     .kp-state { font-size:15px; color:var(--kp-muted); text-transform:capitalize; }
     .kp-chart-box { position:relative; height:140px; }
+    .kp-chart-box--multi { height:160px; }
     .kp-chart-hint { position:absolute; bottom:4px; right:8px; font-size:10px; color:var(--kp-muted); opacity:0; transition:opacity .2s; pointer-events:none; }
     .kp-chart:hover .kp-chart-hint { opacity:1; }
+    .kp-legend { position:absolute; top:4px; left:8px; display:flex; flex-wrap:wrap; gap:8px; font-size:10px; color:var(--kp-muted); pointer-events:none; }
+    .kp-legend-item { display:flex; align-items:center; gap:4px; }
+    .kp-legend-dot { width:8px; height:8px; border-radius:50%; }
     .kp-button { cursor:pointer; }
     .kp-button.on { border-color:var(--kp-accent,#7c4dff); box-shadow:inset 0 0 0 1px var(--kp-accent,#7c4dff),0 0 24px rgba(124,77,255,.25); }
     .kp-button.on ha-icon { color:var(--kp-accent,#7c4dff); }
