@@ -29,6 +29,22 @@ function toNumber(state) {
   return NaN;
 }
 
+// Вынесенная функция — плагин не имеет доступа к this класса.
+function applyZoom(chart, b) {
+  if (!chart?.canvas?.isConnected) return;
+  const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
+  if (x1 - x0 < 5) return;
+  const xs = chart.scales.x;
+  chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
+  chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
+  chart.update('none');
+}
+
+// Безопасный update — проверяем, что canvas всё ещё в DOM.
+function safeUpdate(chart) {
+  if (chart?.canvas?.isConnected) chart.update('none');
+}
+
 class KosmoPanel extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -112,6 +128,7 @@ class KosmoPanel extends LitElement {
 
   _renderChart(w, i) {
     const safeId = `kp-chart-${i}`;
+    const zoomed = this._charts[i]?.options?.scales?.x?.min !== undefined;
     return html`
       <div class="kp-widget kp-chart" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
         <div class="kp-widget-head">
@@ -121,9 +138,7 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box">
           <canvas id=${safeId}></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          ${this._charts[i]?.options?.scales?.x?.min !== undefined ? html`
-            <button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>
-          ` : ''}
+          ${zoomed ? html`<button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>` : ''}
         </div>
       </div>
     `;
@@ -132,6 +147,7 @@ class KosmoPanel extends LitElement {
   _renderMultichart(w, i) {
     const safeId = `kp-mchart-${i}`;
     const series = w.series || [];
+    const zoomed = this._charts[i]?.options?.scales?.x?.min !== undefined;
     return html`
       <div class="kp-widget kp-chart" style="--span:${w.span || 1}" @mousemove=${this._onMouseMove}>
         <div class="kp-widget-head">
@@ -141,9 +157,7 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box kp-chart-box--multi">
           <canvas id=${safeId}></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          ${this._charts[i]?.options?.scales?.x?.min !== undefined ? html`
-            <button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>
-          ` : ''}
+          ${zoomed ? html`<button class="kp-zoom-reset" @click=${() => this._resetZoom(i)}>Сбросить зум</button>` : ''}
           ${series.length > 1 ? html`
             <div class="kp-legend">
               ${series.map((s, j) => html`
@@ -164,7 +178,7 @@ class KosmoPanel extends LitElement {
     if (!chart) return;
     delete chart.options.scales.x.min;
     delete chart.options.scales.x.max;
-    chart.update('none');
+    safeUpdate(chart);
     this.requestUpdate();
   }
 
@@ -229,7 +243,7 @@ class KosmoPanel extends LitElement {
     if (buf.points.length > maxPoints) buf.points.shift();
     chart.data.labels = buf.points.map((p) => new Date(p.t).toLocaleTimeString());
     chart.data.datasets[0].data = buf.points.map((p) => p.v);
-    chart.update('none');
+    safeUpdate(chart);
   }
 
   _createChart(canvas, w) {
@@ -255,14 +269,15 @@ class KosmoPanel extends LitElement {
       if (buf?.points?.length) {
         chart.data.labels = buf.points.map((p) => new Date(p.t).toLocaleTimeString());
         chart.data.datasets[0].data = buf.points.map((p) => p.v);
-        chart.update('none');
+        safeUpdate(chart);
       }
       return;
     }
     const pts = await this._loadHistory(w.entity, period);
+    if (!chart.canvas?.isConnected) return;
     chart.data.labels = pts.map((p) => this._fmtTime(p.t, period));
     chart.data.datasets[0].data = pts.map((p) => p.v);
-    chart.update('none');
+    safeUpdate(chart);
   }
 
   _tickMultichart(w, i) {
@@ -301,7 +316,7 @@ class KosmoPanel extends LitElement {
           const map = new Map((buf?.points || []).map((p) => [p.t, p.v]));
           ds.data = times.map((t) => (map.has(t) ? map.get(t) : null));
         });
-        chart.update('none');
+        safeUpdate(chart);
       }
     }
   }
@@ -357,10 +372,11 @@ class KosmoPanel extends LitElement {
         const map = new Map((buf?.points || []).map((p) => [p.t, p.v]));
         ds.data = times.map((t) => (map.has(t) ? map.get(t) : null));
       });
-      chart.update('none');
+      safeUpdate(chart);
       return;
     }
     const allPts = await Promise.all(series.map((s) => this._loadHistory(s.entity, period)));
+    if (!chart.canvas?.isConnected) return;
     const timeSet = new Set();
     allPts.forEach((pts) => pts.forEach((p) => timeSet.add(p.t)));
     const times = [...timeSet].sort((a, b) => a - b);
@@ -370,7 +386,7 @@ class KosmoPanel extends LitElement {
       const map = new Map(pts.map((p) => [p.t, p.v]));
       ds.data = times.map((t) => (map.has(t) ? map.get(t) : null));
     });
-    chart.update('none');
+    safeUpdate(chart);
   }
 
   _chartOptions() {
@@ -415,7 +431,6 @@ class KosmoPanel extends LitElement {
           const area = chart.chartArea;
           if (!area) return;
 
-          // Извлекаем координаты (для touch — вручную)
           let x = e.x;
           let y = e.y;
           if (e.type.startsWith('touch') && e.native) {
@@ -429,52 +444,25 @@ class KosmoPanel extends LitElement {
 
           if (x === undefined || y === undefined) return;
 
-          // Mouse
           if (e.type === 'mousedown' && e.native?.button === 0 && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) {
-            b.active = true; b.x0 = x; b.x1 = x;
-            console.log('[brushZoom] mousedown start', x, y);
-            args.changed = true;
+            b.active = true; b.x0 = x; b.x1 = x; args.changed = true;
           } else if (e.type === 'mousemove' && b.active) {
-            b.x1 = x;
-            args.changed = true;
+            b.x1 = x; args.changed = true;
           } else if (e.type === 'mouseup' && b.active) {
             b.active = false;
-            console.log('[brushZoom] mouseup, applying zoom', b.x0, b.x1);
-            this._applyZoom(chart, b);
+            applyZoom(chart, b);
             args.changed = true;
-          }
-          // Touch
-          else if (e.type === 'touchstart' && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) {
-            b.active = true; b.x0 = x; b.x1 = x;
-            console.log('[brushZoom] touchstart', x, y);
-            args.changed = true;
+          } else if (e.type === 'touchstart' && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom) {
+            b.active = true; b.x0 = x; b.x1 = x; args.changed = true;
           } else if (e.type === 'touchmove' && b.active) {
-            b.x1 = x;
-            args.changed = true;
+            b.x1 = x; args.changed = true;
           } else if (e.type === 'touchend' && b.active) {
             b.active = false;
-            console.log('[brushZoom] touchend, applying zoom', b.x0, b.x1);
-            this._applyZoom(chart, b);
+            applyZoom(chart, b);
             args.changed = true;
           }
         } },
     ];
-  }
-
-  _applyZoom(chart, b) {
-    const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1);
-    console.log('[brushZoom] _applyZoom', x0, x1, 'chartArea:', chart.chartArea);
-    if (x1 - x0 < 5) {
-      console.log('[brushZoom] too small, skipping');
-      return;
-    }
-    const xs = chart.scales.x;
-    const minIdx = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
-    const maxIdx = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
-    console.log('[brushZoom] applying', minIdx, maxIdx);
-    chart.options.scales.x.min = minIdx;
-    chart.options.scales.x.max = maxIdx;
-    chart.update('none');
   }
 
   async _loadHistory(entity, period) {
@@ -559,6 +547,7 @@ class KosmoPanel extends LitElement {
       cursor: pointer;
       opacity: 0.8;
       transition: opacity .2s;
+      z-index: 3;
     }
     .kp-zoom-reset:hover { opacity: 1; }
     .kp-legend { position:absolute; top:4px; left:8px; display:flex; flex-wrap:wrap; gap:8px; font-size:10px; color:var(--kp-muted); pointer-events:none; }
