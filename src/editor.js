@@ -101,6 +101,14 @@ class KosmoPanelEditor extends LitElement {
               <input type="color" .value=${w.color || this._config.accent || '#7c4dff'}
                 @input=${(e) => this._updateWidget(i, { color: e.target.value })} />
             </label>
+            <label>Период
+             <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
+              <option value="live">Живой (скользящий)</option>
+              <option value="1h">Час</option>
+              <option value="24h">Сутки</option>
+              <option value="7d">Неделя</option>
+             </select>
+            </label>
           </div>` : ''}
       </div>
     `;
