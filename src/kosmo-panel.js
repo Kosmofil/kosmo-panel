@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import Chart from 'chart.js/auto';
+import './editor.js';
 
 const TAG = 'kosmo-panel';
 
@@ -181,6 +182,20 @@ class KosmoPanel extends LitElement {
         plugins: { legend: { display: false } },
       },
     });
+  }
+
+
+    static getConfigElement() {
+    return document.createElement('kosmo-panel-editor');
+  }
+
+  static getStubConfig(hass) {
+    const firstSensor = Object.keys(hass.states).find((e) => e.startsWith('sensor.'));
+    return {
+      title: 'Kosmo Panel',
+      columns: 3,
+      widgets: firstSensor ? [{ type: 'sensor', entity: firstSensor, name: 'Датчик' }] : [],
+    };
   }
 
   getCardSize() { return 4; }
