@@ -109,24 +109,6 @@ widgets:
 2. Перезагрузите страницу с очисткой кэша: `Ctrl+F5`.
 3. Откройте консоль браузера (F12 → Console) и посмотрите ошибки.
 
-## Разработка
-
-```bash
-npm install
-npm run dev     # сборка с наблюдением за файлами
-npm run build   # прод-сборка в dist/
-```
-
-### Выпуск новой версии
-
-```bash
-git commit -am "new feature"
-git push
-git tag v0.x.y
-git push origin v0.x.y
-```
-
-GitHub Actions сам соберёт `kosmo-panel.js` и прикрепит его к релизу — HACS предложит обновление.
 
 ## Планы
 
