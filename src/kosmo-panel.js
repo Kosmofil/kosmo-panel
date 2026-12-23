@@ -20,6 +20,16 @@ function seriesColor(series, index, accent) {
   return index === 0 ? accent : PALETTE[(index - 1) % PALETTE.length];
 }
 
+// Преобразует значение состояния в число. binary_sensor on/off → 1/0.
+function toNumber(state) {
+  if (state == null) return NaN;
+  const n = parseFloat(state);
+  if (!isNaN(n)) return n;
+  if (state === 'on') return 1;
+  if (state === 'off') return 0;
+  return NaN;
+}
+
 class KosmoPanel extends LitElement {
   static properties = {
     hass: { attribute: false },
@@ -184,7 +194,7 @@ class KosmoPanel extends LitElement {
     }
     if ((w.period || 'live') === 'live') {
       const s = this.hass?.states[w.entity];
-      const value = s ? parseFloat(s.state) : NaN;
+      const value = s ? toNumber(s.state) : NaN;
       if (isNaN(value)) return;
       const intervalMs = (w.interval || 5) * 1000;
       const now = Date.now();
@@ -255,7 +265,7 @@ class KosmoPanel extends LitElement {
       let anyPushed = false;
       series.forEach((s) => {
         const sv = this.hass?.states[s.entity];
-        const v = sv ? parseFloat(sv.state) : NaN;
+        const v = sv ? toNumber(sv.state) : NaN;
         if (isNaN(v)) return;
         if (!this._lastPush[s.entity] || now - this._lastPush[s.entity] >= intervalMs) {
           this._lastPush[s.entity] = now;
@@ -265,17 +275,20 @@ class KosmoPanel extends LitElement {
       });
       if (anyPushed) {
         const chart = this._charts[i];
-        const maxPoints = w.points || 60;
-        const firstBuf = CACHE[`${series[0].entity}::live`];
-        if (firstBuf?.points?.length) {
-          chart.data.labels = firstBuf.points.map((p) => new Date(p.t).toLocaleTimeString());
-          chart.data.datasets.forEach((ds, j) => {
-            const buf = CACHE[`${series[j].entity}::live`];
-            ds.data = buf?.points?.map((p) => p.v) ?? [];
-            while (ds.data.length < firstBuf.points.length) ds.data.unshift(null);
-          });
-          chart.update('none');
-        }
+        // Собираем общий список меток по всем сериям
+        const allTimes = new Set();
+        series.forEach((s) => {
+          const buf = CACHE[`${s.entity}::live`];
+          if (buf?.points?.length) buf.points.forEach((p) => allTimes.add(p.t));
+        });
+        const times = [...allTimes].sort((a, b) => a - b);
+        chart.data.labels = times.map((t) => new Date(t).toLocaleTimeString());
+        chart.data.datasets.forEach((ds, j) => {
+          const buf = CACHE[`${series[j].entity}::live`];
+          const map = new Map((buf?.points || []).map((p) => [p.t, p.v]));
+          ds.data = times.map((t) => (map.has(t) ? map.get(t) : null));
+        });
+        chart.update('none');
       }
     }
   }
@@ -301,6 +314,7 @@ class KosmoPanel extends LitElement {
         tension: 0.4,
         pointRadius: 0,
         borderWidth: 2,
+        spanGaps: true,   // <-- важно: соединять линии через null-точки
       };
     });
     const chart = new Chart(canvas, {
@@ -317,31 +331,33 @@ class KosmoPanel extends LitElement {
     const period = w.period || 'live';
     const series = w.series || [];
     if (period === 'live') {
-      const firstBuf = CACHE[`${series[0]?.entity}::live`];
-      if (firstBuf?.points?.length) {
-        chart.data.labels = firstBuf.points.map((p) => new Date(p.t).toLocaleTimeString());
-        chart.data.datasets.forEach((ds, j) => {
-          const buf = CACHE[`${series[j].entity}::live`];
-          ds.data = buf?.points?.map((p) => p.v) ?? [];
-        });
-        chart.update('none');
-      }
+      const allTimes = new Set();
+      series.forEach((s) => {
+        const buf = CACHE[`${s.entity}::live`];
+        if (buf?.points?.length) buf.points.forEach((p) => allTimes.add(p.t));
+      });
+      const times = [...allTimes].sort((a, b) => a - b);
+      if (times.length === 0) return;
+      chart.data.labels = times.map((t) => new Date(t).toLocaleTimeString());
+      chart.data.datasets.forEach((ds, j) => {
+        const buf = CACHE[`${series[j].entity}::live`];
+        const map = new Map((buf?.points || []).map((p) => [p.t, p.v]));
+        ds.data = times.map((t) => (map.has(t) ? map.get(t) : null));
+      });
+      chart.update('none');
       return;
     }
+    // Грузим все серии параллельно
     const allPts = await Promise.all(series.map((s) => this._loadHistory(s.entity, period)));
-    const labels = allPts[0]?.map((p) => this._fmtTime(p.t, period)) ?? [];
-    chart.data.labels = labels;
+    // Собираем union всех timestamp'ов
+    const timeSet = new Set();
+    allPts.forEach((pts) => pts.forEach((p) => timeSet.add(p.t)));
+    const times = [...timeSet].sort((a, b) => a - b);
+    chart.data.labels = times.map((t) => this._fmtTime(t, period));
     chart.data.datasets.forEach((ds, j) => {
       const pts = allPts[j] || [];
-      if (pts.length === labels.length) {
-        ds.data = pts.map((p) => p.v);
-      } else {
-        const map = new Map(pts.map((p) => [p.t, p.v]));
-        ds.data = (allPts[0] || []).map((p) => {
-          const hit = pts.find((x) => Math.abs(x.t - p.t) < PERIODS[period].ms / 200);
-          return hit ? hit.v : null;
-        });
-      }
+      const map = new Map(pts.map((p) => [p.t, p.v]));
+      ds.data = times.map((t) => (map.has(t) ? map.get(t) : null));
     });
     chart.update('none');
   }
@@ -407,14 +423,15 @@ class KosmoPanel extends LitElement {
           types: ['mean'],
         });
         const rows = res?.[entity] || [];
-        return rows.map((r) => ({ t: new Date(r.start).getTime(), v: Number(r.mean) })).filter((p) => !isNaN(p.v));
+        const pts = rows.map((r) => ({ t: new Date(r.start).getTime(), v: Number(r.mean) })).filter((p) => !isNaN(p.v));
+        if (pts.length) return pts;
       } catch { /* fallthrough */ }
     }
     try {
       const q = new URLSearchParams({ filter_entity_id: entity, end_time: end.toISOString(), minimal_response: '1', no_attributes: '1' });
       const resp = await this.hass.callApi('get', `history/period/${start.toISOString()}?${q}`);
       const rows = resp?.[0] || [];
-      const parsed = rows.map((r) => ({ t: new Date(r.last_changed).getTime(), v: parseFloat(r.state) })).filter((p) => !isNaN(p.v));
+      const parsed = rows.map((r) => ({ t: new Date(r.last_changed).getTime(), v: toNumber(r.state) })).filter((p) => !isNaN(p.v));
       if (parsed.length <= MAX_POINTS) return parsed;
       const step = parsed.length / MAX_POINTS;
       const out = [];
@@ -458,7 +475,7 @@ class KosmoPanel extends LitElement {
     .kp-unit { font-size:14px; color:var(--kp-muted); margin-left:4px; }
     .kp-state { font-size:15px; color:var(--kp-muted); text-transform:capitalize; }
     .kp-chart-box { position:relative; height:140px; }
-    .kp-chart-box--multi { height:160px; }
+    .kp-chart-box--multi { height:180px; }
     .kp-chart-hint { position:absolute; bottom:4px; right:8px; font-size:10px; color:var(--kp-muted); opacity:0; transition:opacity .2s; pointer-events:none; }
     .kp-chart:hover .kp-chart-hint { opacity:1; }
     .kp-legend { position:absolute; top:4px; left:8px; display:flex; flex-wrap:wrap; gap:8px; font-size:10px; color:var(--kp-muted); pointer-events:none; }
