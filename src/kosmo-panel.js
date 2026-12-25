@@ -27,7 +27,6 @@ function toNumber(state) {
 function safeUpdate(chart) {
   if (chart?.canvas?.isConnected) chart.update('none');
 }
-// Мгновенно переключаем кнопку сброса зума напрямую в DOM (без requestUpdate!).
 function setResetBtn(chart, on) {
   const b = chart._resetBtn;
   if (!b) return;
@@ -42,7 +41,7 @@ function applyZoom(chart, b) {
   chart.options.scales.x.min = Math.max(0, Math.floor(xs.getValueForPixel(x0)));
   chart.options.scales.x.max = Math.min(chart.data.labels.length - 1, Math.ceil(xs.getValueForPixel(x1)));
   chart.update('none');
-  setResetBtn(chart, true); // <-- кнопка становится активной сразу
+  setResetBtn(chart, true);
 }
 
 class KosmoPanel extends LitElement {
@@ -60,7 +59,16 @@ class KosmoPanel extends LitElement {
   }
 
   setConfig(config) {
-    this.config = { title: 'Kosmo Panel', columns: 3, accent: '#7c4dff', widgets: [], ...config };
+    this.config = {
+      title: 'Kosmo Panel',
+      columns: 3,
+      accent: '#7c4dff',
+      bgColor: '#0d1117',
+      glowColor: '#7c4dff',
+      widgets: [],
+      ...config,
+    };
+    if (!this.config.columns || this.config.columns < 1) this.config.columns = 3;
   }
 
   disconnectedCallback() {
@@ -76,7 +84,7 @@ class KosmoPanel extends LitElement {
   render() {
     if (!this.config) return html``;
     return html`
-      <ha-card style="--kp-accent:${this.config.accent}">
+      <ha-card style="--kp-accent:${this.config.accent}; --kp-bg:${this.config.bgColor}; --kp-glow:${this.config.glowColor}">
         <div class="kp-header"><span class="kp-dot"></span><span class="kp-title">${this.config.title}</span></div>
         <div class="kp-grid" style="--cols:${this.config.columns}">
           ${this.config.widgets.map((w, i) => this._renderWidget(w, i))}
@@ -108,7 +116,6 @@ class KosmoPanel extends LitElement {
     `;
   }
 
-  // span === 0 → на всю ширину. В этом случае НЕ ставим inline --span (иначе span:0 ломает сетку).
   _chartStyle(w) {
     if (w.span === 0) return '';
     return `--span:${w.span || 1}`;
@@ -127,8 +134,7 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box">
           <canvas id="kp-chart-${i}"></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled
-        @click=${() => this._resetZoom(i)}>Сбросить зум</button>
+          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled @click=${() => this._resetZoom(i)}>Сбросить зум</button>
         </div>
       </div>
     `;
@@ -145,8 +151,7 @@ class KosmoPanel extends LitElement {
         <div class="kp-chart-box kp-chart-box--multi">
           <canvas id="kp-mchart-${i}"></canvas>
           <div class="kp-chart-hint">Зажмите и тяните — зум</div>
-          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled
-        @click=${() => this._resetZoom(i)}>Сбросить зум</button>
+          <button id="kp-zr-${i}" class="kp-zoom-reset" disabled @click=${() => this._resetZoom(i)}>Сбросить зум</button>
           ${series.length > 1 ? html`
             <div class="kp-legend">
               ${series.map((s, j) => html`
@@ -279,7 +284,6 @@ class KosmoPanel extends LitElement {
     if (buf.points.length > (w.points || 60)) buf.points.shift();
   }
 
-  // Общее время по всем сериям (union), чтобы линии не «терялись» из-за несовпадения ts.
   _syncMultichartLive(w, i) {
     const chart = this._charts[i]; if (!chart) return;
     const series = w.series || [];
@@ -421,7 +425,7 @@ class KosmoPanel extends LitElement {
 
   static styles = css`
     :host { --kp-bg:#0d1117; --kp-card:rgba(255,255,255,0.04); --kp-border:rgba(255,255,255,0.08); --kp-text:#e6edf3; --kp-muted:rgba(230,237,243,0.55); }
-    ha-card { background: radial-gradient(1200px 400px at 10% -10%, rgba(124,77,255,0.18), transparent 60%), var(--kp-bg); color: var(--kp-text); border: 1px solid var(--kp-border); border-radius: 20px; padding: 18px; overflow: hidden; }
+    ha-card { background: radial-gradient(1200px 400px at 10% -10%, var(--kp-glow, #7c4dff) 18%, transparent 60%), var(--kp-bg, #0d1117); color: var(--kp-text); border: 1px solid var(--kp-border); border-radius: 20px; padding: 18px; overflow: hidden; }
     .kp-header { display:flex; align-items:center; gap:10px; margin-bottom:16px; font-weight:600; letter-spacing:.3px; }
     .kp-dot { width:10px; height:10px; border-radius:50%; background:var(--kp-accent,#7c4dff); box-shadow:0 0 12px var(--kp-accent,#7c4dff); animation:kp-pulse 2s ease-in-out infinite; }
     @keyframes kp-pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.35);opacity:.6} }

@@ -10,7 +10,7 @@ class KosmoPanelEditor extends LitElement {
   };
 
   setConfig(config) {
-    this._config = { columns: 3, accent: '#7c4dff', widgets: [], ...config };
+    this._config = { columns: 3, accent: '#7c4dff', bgColor: '#0d1117', glowColor: '#7c4dff', widgets: [], ...config };
   }
 
   _update(patch) {
@@ -75,12 +75,28 @@ class KosmoPanelEditor extends LitElement {
               @input=${(e) => this._update({ title: e.target.value })} />
           </label>
           <label>Колонки
-            <input type="number" min="1" max="6" .value=${String(this._config.columns ?? 3)}
-              @input=${(e) => this._update({ columns: parseInt(e.target.value) || 3 })} />
+            <select .value=${String(this._config.columns ?? 3)} @change=${(e) => this._update({ columns: parseInt(e.target.value) || 3 })}>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+            </select>
           </label>
+        </div>
+        <div class="row">
           <label>Акцентный цвет
             <input type="color" .value=${this._config.accent || '#7c4dff'}
               @input=${(e) => this._update({ accent: e.target.value })} />
+          </label>
+          <label>Цвет фона
+            <input type="color" .value=${this._config.bgColor || '#0d1117'}
+              @input=${(e) => this._update({ bgColor: e.target.value })} />
+          </label>
+          <label>Цвет свечения
+            <input type="color" .value=${this._config.glowColor || '#7c4dff'}
+              @input=${(e) => this._update({ glowColor: e.target.value })} />
           </label>
         </div>
 
@@ -119,17 +135,17 @@ class KosmoPanelEditor extends LitElement {
 
         ${w.type === 'chart' ? html`
           <div class="row">
-<label>Ширина (span)
-  <select .value=${String(w.span ?? 1)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) })}>
-    <option value="0">На всю ширину</option>
-    <option value="1">1</option>
-    <option value="2">2</option>
-    <option value="3">3</option>
-    <option value="4">4</option>
-    <option value="5">5</option>
-    <option value="6">6</option>
-  </select>
-</label>
+            <label>Ширина (span)
+              <select .value=${String(w.span ?? 1)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 1 })}>
+                <option value="0">На всю ширину</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+              </select>
+            </label>
             <label>Период
               <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
                 <option value="live">Живой (скользящий)</option>
@@ -155,17 +171,17 @@ class KosmoPanelEditor extends LitElement {
 
         ${w.type === 'multichart' ? html`
           <div class="row">
-<label>Ширина (span)
-  <select .value=${String(w.span ?? 1)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) })}>
-    <option value="0">На всю ширину</option>
-    <option value="1">1</option>
-    <option value="2">2</option>
-    <option value="3">3</option>
-    <option value="4">4</option>
-    <option value="5">5</option>
-    <option value="6">6</option>
-  </select>
-</label>
+            <label>Ширина (span)
+              <select .value=${String(w.span ?? 2)} @change=${(e) => this._updateWidget(i, { span: parseInt(e.target.value) || 2 })}>
+                <option value="0">На всю ширину</option>
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+              </select>
+            </label>
             <label>Период
               <select .value=${w.period || 'live'} @change=${(e) => this._updateWidget(i, { period: e.target.value })}>
                 <option value="live">Живой (скользящий)</option>
