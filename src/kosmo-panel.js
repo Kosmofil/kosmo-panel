@@ -415,6 +415,10 @@ class KosmoPanel extends LitElement {
   }
   getCardSize() { return 4; }
 
+  getGridOptions() {
+    return { columns: 'full', rows: 'auto', min_rows: 1 };
+  }
+
   static styles = css`
     :host { --kp-bg:#0d1117; --kp-card:rgba(255,255,255,0.04); --kp-border:rgba(255,255,255,0.08); --kp-text:#e6edf3; --kp-muted:rgba(230,237,243,0.55); }
     ha-card { background: radial-gradient(1200px 400px at 10% -10%, rgba(124,77,255,0.18), transparent 60%), var(--kp-bg); color: var(--kp-text); border: 1px solid var(--kp-border); border-radius: 20px; padding: 18px; overflow: hidden; }
