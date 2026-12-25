@@ -433,7 +433,10 @@ class KosmoPanel extends LitElement {
       --kp-glow-opacity: 0.18;
     }
     ha-card {
-      background: radial-gradient(1200px 400px at 10% -10%, color-mix(in srgb, var(--kp-glow, #7c4dff) var(--kp-glow-opacity, 18%), transparent), transparent 60%), var(--kp-bg, #0d1117);
+      /* fallback: сплошной цвет (для WebKit без color-mix в градиентах) */
+      background: radial-gradient(1100px 380px at 12% -10%, var(--kp-glow, #7c4dff) 10%, transparent 62%), var(--kp-bg, #0d1117);
+      /* прогрессивное улучшение: мягкое полупрозрачное свечение */
+      background: radial-gradient(1100px 380px at 12% -10%, color-mix(in srgb, var(--kp-glow, #7c4dff) 18%, transparent), transparent 62%), var(--kp-bg, #0d1117);
       color: var(--kp-text);
       border: 1px solid var(--kp-border);
       border-radius: 20px;
