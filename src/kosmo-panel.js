@@ -432,13 +432,12 @@ class KosmoPanel extends LitElement {
       --kp-muted: rgba(230,237,243,0.55);
       --kp-glow-opacity: 0.18;
     }
-    ha-card {
-      /* fallback: сплошной цвет (для WebKit без color-mix в градиентах) */
-      background: radial-gradient(1100px 380px at 12% -10%, var(--kp-glow, #7c4dff) 10%, transparent 62%), var(--kp-bg, #0d1117);
-      /* прогрессивное улучшение: мягкое полупрозрачное свечение */
-      background: radial-gradient(1100px 380px at 12% -10%, color-mix(in srgb, var(--kp-glow, #7c4dff) 18%, transparent), transparent 62%), var(--kp-bg, #0d1117);
+     ha-card {
+      /* fallback */
+      background: radial-gradient(900px 300px at 15% 0%, var(--kp-glow, #7c4dff) 20%, transparent 70%), var(--kp-bg, #0d1117);
+      background: radial-gradient(900px 300px at 15% 0%, color-mix(in srgb, var(--kp-glow, #7c4dff) 35%, transparent), transparent 70%), var(--kp-bg, #0d1117);
       color: var(--kp-text);
-      border: 1px solid var(--kp-border);
+      border: 1px solid color-mix(in srgb, var(--kp-accent, #7c4dff) 30%, transparent);
       border-radius: 20px;
       padding: 18px;
       overflow: hidden;
@@ -474,7 +473,7 @@ class KosmoPanel extends LitElement {
       gap: 12px;
     }
     .kp-widget {
-      background: var(--kp-card);
+      background: color-mix(in srgb, var(--kp-accent, #7c4dff) 6%, var(--kp-card));
       border: 1px solid var(--kp-border);
       border-radius: 16px;
       padding: 16px;
